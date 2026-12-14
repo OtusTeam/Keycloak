@@ -18,6 +18,7 @@ cd lab
 ./scripts/start-all.sh production          # занятия / ДЗ 1–3, 5
 ./scripts/start-all.sh vulnerable          # ДЗ 4, часть CTF
 ```
+
 Пошагово и типичные поломки: [`../stands.md`](../stands.md).  
 Занятия: [`../lessons/`](../lessons/).  
 Как сдавать: раздел 7 в [`../STUDENT-GUIDE.md`](../STUDENT-GUIDE.md).  
