@@ -31,8 +31,3 @@ cd lab
 - Секреты только в `.env`, в git — `.env.example`.
 - Флаги CTF — лично преподавателю, не в публичный репозиторий.
 - Если что-то не вышло — напишите, что пробовали и где стоп.
-EOF
-
-git add README.md
-git commit -m "Update README"
-git push origin main
