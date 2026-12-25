@@ -1,0 +1,12 @@
+# =============================================================================
+# Grafana — автоматическая загрузка дашбордов
+# =============================================================================
+apiVersion: 1
+
+providers:
+  - name: IAM Course
+    folder: IAM
+    type: file
+    options:
+      path: /etc/grafana/provisioning/dashboards
+      foldersFromFilesStructure: true

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>CTF redirect catcher</title>
+  <style>
+    body { font-family: sans-serif; max-width: 720px; margin: 3rem auto; padding: 0 1rem; }
+    pre { background: #111; color: #e7e7e7; padding: 1rem; overflow: auto; }
+  </style>
+</head>
+<body>
+  <h1>Open redirect catcher</h1>
+  <p>This page is the lab stand-in for an attacker-controlled <code>redirect_uri</code>.</p>
+  <pre id="out">Waiting for ?code= in the query string…</pre>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const hash = new URLSearchParams(location.hash.replace(/^#/, ''));
+    const code = params.get('code') || hash.get('code');
+    const token = params.get('access_token') || hash.get('access_token');
+    const out = document.getElementById('out');
+    if (code || token) {
+      out.textContent =
+        'Authorization response landed on a non-allowlisted host.\n' +
+        'CTF{redirect_wherever_you_want}\n\n' +
+        (code ? 'code=' + code + '\n' : '') +
+        (token ? 'access_token=' + token.slice(0, 24) + '…\n' : '');
+    }
+  </script>
+</body>
+</html>

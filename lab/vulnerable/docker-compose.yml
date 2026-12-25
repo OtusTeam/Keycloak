@@ -1,0 +1,146 @@
+# =============================================================================
+# Уязвимый стенд для CTF (Занятие 8)
+# Версия: 1.0
+# ВНИМАНИЕ: Этот стенд НАМЕРЕННО УЯЗВИМ. Использовать ТОЛЬКО в изолированной среде.
+# =============================================================================
+
+services:
+  # ---------------------------------------------------------------------------
+  # PostgreSQL
+  # ---------------------------------------------------------------------------
+  postgres:
+    image: postgres:16-alpine
+    container_name: ctf-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: keycloak123
+    volumes:
+      - ctf_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keycloak"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ctf-backend
+    # УЯЗВИМОСТЬ: БД доступна из внутренней сети без ограничений
+
+  # ---------------------------------------------------------------------------
+  # Keycloak — НАМЕРЕННО УЯЗВИМАЯ КОНФИГУРАЦИЯ
+  # ---------------------------------------------------------------------------
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.1
+    container_name: ctf-keycloak
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # УЯЗВИМОСТЬ: запущен в dev-режиме
+    command:
+      - start-dev
+      - --http-port=8080
+      - --http-relative-path=/
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: keycloak123
+      # УЯЗВИМОСТЬ: дефолтные учётные данные admin:admin
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # УЯЗВИМОСТЬ: избыточное логирование (JWT в логах)
+      KC_LOG_LEVEL: INFO
+    ports:
+      # УЯЗВИМОСТЬ: Admin API открыт на 0.0.0.0
+      - "8080:8080"
+    volumes:
+      - ./keycloak/import:/opt/keycloak/data/import:ro
+    healthcheck:
+      test: ["CMD-SHELL", "exec 3<>/dev/tcp/127.0.0.1/8080; echo -e 'GET /realms/master/.well-known/openid-configuration HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3; cat <&3 | grep -q 'issuer'"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 90s
+    networks:
+      - ctf-backend
+      - ctf-frontend
+
+  # ---------------------------------------------------------------------------
+  # Уязвимое SPA-приложение
+  # ---------------------------------------------------------------------------
+  spa-app:
+    build:
+      context: ./apps/spa
+      dockerfile: Dockerfile
+      args:
+        VITE_OIDC_AUTHORITY: http://localhost:8080/realms/ctf-realm
+        VITE_OIDC_CLIENT_ID: spa-vulnerable
+        VITE_OIDC_REDIRECT_URI: http://localhost:3001/callback
+        VITE_OIDC_POST_LOGOUT_REDIRECT_URI: http://localhost:3001/
+        VITE_API_BASE_URL: http://localhost:3002
+    container_name: ctf-spa
+    restart: unless-stopped
+    ports:
+      - "3001:80"
+    networks:
+      - ctf-frontend
+
+  # ---------------------------------------------------------------------------
+  # Уязвимое REST API
+  # ---------------------------------------------------------------------------
+  task-api:
+    build:
+      context: ./apps/task-api
+      dockerfile: Dockerfile
+      network: host
+    container_name: ctf-task-api
+    restart: unless-stopped
+    environment:
+      OIDC_ISSUER: http://localhost:8080/realms/ctf-realm
+      OIDC_AUDIENCE: task-api
+      # УЯЗВИМОСТЬ: JWKS не проверяется (статический ключ)
+      OIDC_JWKS_URI: ""
+      # УЯЗВИМОСТЬ: HS256 с публично известным секретом
+      OIDC_CLIENT_SECRET: ctf-public-secret-2026
+      # УЯЗВИМОСТЬ: audience не валидируется
+      OIDC_SKIP_AUDIENCE: "true"
+      # УЯЗВИМОСТЬ: alg не проверяется
+      OIDC_SKIP_ALG: "true"
+    ports:
+      - "3002:3000"
+    networks:
+      - ctf-backend
+      - ctf-frontend
+
+  # ---------------------------------------------------------------------------
+  # Уязвимый Notification Service
+  # ---------------------------------------------------------------------------
+  notification-service:
+    build:
+      context: ./apps/notification-service
+      dockerfile: Dockerfile
+      network: host
+    container_name: ctf-notification
+    restart: unless-stopped
+    environment:
+      OIDC_ISSUER: http://localhost:8080/realms/ctf-realm
+      # УЯЗВИМОСТЬ: принимает любой audience
+      OIDC_AUDIENCE: ""
+    ports:
+      - "3003:3000"
+    networks:
+      - ctf-backend
+
+volumes:
+  ctf_postgres_data:
+    name: ctf_postgres_data
+
+networks:
+  ctf-frontend:
+    name: ctf_frontend
+  ctf-backend:
+    name: ctf_backend

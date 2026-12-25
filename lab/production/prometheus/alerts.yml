@@ -1,0 +1,78 @@
+# =============================================================================
+# Правила алертов Prometheus
+# На стенде скрейпится только keycloak:9000 — сработает KeycloakDown.
+# Остальные expr (postgres, failed_login, probe_ssl) — шаблоны для ДЗ 5.
+# =============================================================================
+
+groups:
+  - name: iam_course_alerts
+    interval: 30s
+    rules:
+      # -----------------------------------------------------------------------
+      # Критические алерты
+      # -----------------------------------------------------------------------
+      - alert: KeycloakDown
+        expr: up{service="keycloak"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          component: keycloak
+        annotations:
+          summary: "Keycloak недоступен"
+          description: "Keycloak не отвечает более 2 минут. Проверьте: docker logs iam-keycloak"
+
+      - alert: DatabaseDown
+        expr: up{service="postgres"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          component: postgres
+        annotations:
+          summary: "PostgreSQL недоступен"
+          description: "База данных Keycloak не отвечает. Проверьте: docker logs iam-postgres"
+
+      # -----------------------------------------------------------------------
+      # Предупреждения
+      # -----------------------------------------------------------------------
+      - alert: HighLoginFailureRate
+        expr: rate(keycloak_failed_login_attempts_total[5m]) > 10
+        for: 5m
+        labels:
+          severity: warning
+          component: keycloak
+        annotations:
+          summary: "Высокая частота неудачных попыток входа"
+          description: "{{ $value }} неудачных попыток/сек за последние 5 минут. Возможен brute-force."
+
+      - alert: HighTokenIssueRate
+        expr: rate(keycloak_token_requests_total[5m]) > 50
+        for: 5m
+        labels:
+          severity: warning
+          component: keycloak
+        annotations:
+          summary: "Аномально высокая частота выдачи токенов"
+          description: "{{ $value }} токенов/сек. Проверьте на предмет атаки или утечки client secret."
+
+      - alert: SessionCountAnomaly
+        expr: keycloak_active_sessions > 1000
+        for: 10m
+        labels:
+          severity: warning
+          component: keycloak
+        annotations:
+          summary: "Аномальное количество активных сессий"
+          description: "{{ $value }} активных сессий. Проверьте, не произошла ли session fixation атака."
+
+      # -----------------------------------------------------------------------
+      # Информационные
+      # -----------------------------------------------------------------------
+      - alert: CertificateExpiringSoon
+        expr: probe_ssl_earliest_cert_expiry - time() < 604800
+        for: 1h
+        labels:
+          severity: info
+          component: infrastructure
+        annotations:
+          summary: "SSL-сертификат истекает менее чем через 7 дней"
+          description: "Сертификат для {{ $labels.instance }} истекает {{ $value | humanizeDuration }}."
